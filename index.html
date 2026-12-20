@@ -295,6 +295,7 @@
         <div class="phase" id="phaseDid">
           <div class="phname">מה עשיתי</div>
           <div id="chipsDid"></div>
+          <div class="fld" id="phBlockDid" hidden><div class="flbl">סירוב פינוי - השלמת שדות</div><div id="phRowsDid"></div></div>
         </div>
         <div id="anamChips" hidden></div>
         <div class="anote">הדו"ח נבנה בסדר: מה ראיתי, מה שמעתי, מה עשיתי. סוגריים מרובעים הם שדות למילוי, לחיצה על משפט מוסיפה אותו למקום שלו, לחיצה נוספת מסירה. הטיוטה נשמרת במכשיר.</div>
@@ -474,8 +475,13 @@ const rows=[...dlist.children];
     if(st.pulse) vit.push(withLabel('דופק '+st.pulse, pulseLabel(+st.pulse)));
     if(st.glu&&!gluUsed) vit.push(withLabel('סוכר '+st.glu, gluLabel(+st.glu)));
     if(vit.length) sawParts.push('מדדים: '+vit.join(', ')+'.');
-    const didParts=phaseText('did');
-    const did=didParts.length ? 'בוצע: '+didParts.join(', ')+'.' : '';
+    const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
+    const didParts=phaseText('did').map(x=>x.split(', ').filter(i=>i!==A.refusal.chip).join(', ')).filter(Boolean);
+    let did=didParts.length ? 'בוצע: '+didParts.join(', ')+'.' : '';
+    if(refusalOn){
+      const last=vit.length ? 'מדדים אחרונים: '+vit.join(', ')+'.' : '[מדדים אחרונים].';
+      did=(did?did+' ':'')+prep(A.refusal.text)+' '+last;
+    }
     const lead=conj(cur.lead||'',st.sex);
     const mid=(sawParts.length?' '+sawParts.join(' '):'')+(heard?' '+lead:'');
     const tail=(heardParts.length?' '+heardParts.join(' '):'')+(did?' '+did:'');
@@ -492,9 +498,11 @@ const rows=[...dlist.children];
     det.querySelectorAll('.phase .chip:not(.sub)').forEach(b=>{ b.textContent=conj(b.dataset.s,st.sex); b.classList.toggle('used',(st.sel[b.dataset.g]||[]).includes(b.dataset.s)); });
     // placeholders still open in the scene / complaint text (sex/age have their own controls)
     const seen=new Set();
-    [['saw','phRowsSaw','phBlockSaw'],['open','phRowsHeard','phBlockHeard']].forEach(([field,rowsId,blockId])=>{
+    const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
+    [['saw','phRowsSaw','phBlockSaw'],['open','phRowsHeard','phBlockHeard'],['__ref','phRowsDid','phBlockDid']].forEach(([field,rowsId,blockId])=>{
       const rows=$(rowsId); rows.innerHTML='';
-      ((st[field]||'').match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
+      const src=field==='__ref' ? (refusalOn?A.refusal.text:'') : (st[field]||'');
+      (src.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
         if(name==='גבר/אישה'||name==='גיל'||seen.has(name)) return; seen.add(name);
         const chosen=st.pick[name]||[];
         const toggle=v=>{ const arr=st.pick[name]||(st.pick[name]=[]); const i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); render(); };
@@ -594,7 +602,7 @@ const rows=[...dlist.children];
       let rest=v; if(c.tail) rest=rest.trimEnd().slice(0,-c.tail.length);
       st.saw=back(rest.trim()); st.open='';
     } else { st.saw=back(v); st.open=''; st.sel={}; st.fill={}; st.bp=''; st.pulse=''; st.glu=''; }
-    Object.keys(st.pick).forEach(n=>{ if(!(st.saw+' '+st.open).includes('['+n+']')) delete st.pick[n]; });
+    Object.keys(st.pick).forEach(n=>{ if(!(st.saw+' '+st.open+' '+A.refusal.text).includes('['+n+']')) delete st.pick[n]; });
     render();
   });
   out.addEventListener('blur',()=>render());
