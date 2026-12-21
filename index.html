@@ -200,6 +200,8 @@
     font:inherit;font-size:13px;padding:0 12px;outline:none;-webkit-user-select:text;user-select:text}
   .other input:focus{border-color:#a4131f}
   .other button{height:34px;border:none;border-radius:999px;background:#ffffff16;color:#fff;font-size:13px;font-weight:700;padding:0 12px;cursor:pointer}
+  .phase{display:flex;flex-direction:column;gap:12px;padding:10px 0 4px;border-top:2px solid #3a2f27;margin-top:6px}
+  .phname{font-size:13px;font-weight:800;color:#e9c4a0;letter-spacing:.2px}
   .vitals{display:flex;gap:8px}
   .vitals label{flex:1;display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}
   .vitals span{font-size:11px;font-weight:700;color:var(--muted);text-align:center}
@@ -272,7 +274,11 @@
           </div>
           <div class="chips agechips" id="ageChips"></div>
         </div>
-        <div class="fld">
+        <div class="phase" id="phaseSaw">
+          <div class="phname">מה ראיתי</div>
+          <div class="fld" id="phBlockSaw" hidden><div class="flbl">השלמת שדות</div><div id="phRowsSaw"></div></div>
+          <div id="chipsSaw"></div>
+          <div class="fld">
           <div class="flbl">מדדים</div>
           <div class="vitals">
             <label><span>ל"ד</span><input id="vBp" type="text" inputmode="numeric" placeholder="12080" maxlength="7"></label>
@@ -280,12 +286,19 @@
             <label><span>סוכר</span><input id="vGlu" type="number" inputmode="numeric" placeholder="100"></label>
           </div>
         </div>
-        <div class="fld" id="phBlock" hidden>
-          <div class="flbl">השלמת שדות <small>בחירה ממלאת את הסוגריים, תמיד אפשר למחוק ולכתוב בטקסט</small></div>
-          <div id="phRows"></div>
         </div>
-        <div id="anamChips"></div>
-        <div class="anote">הדו"ח למעלה ניתן לעריכה: סוגריים מרובעים הם שדות למילוי. לחיצה על משפט מוסיפה אותו למקום שלו, לחיצה נוספת מסירה. הטיוטה נשמרת במכשיר.</div>
+        <div class="phase" id="phaseHeard">
+          <div class="phname">מה שמעתי</div>
+          <div class="fld" id="phBlockHeard" hidden><div class="flbl">השלמת שדות</div><div id="phRowsHeard"></div></div>
+          <div id="chipsHeard"></div>
+        </div>
+        <div class="phase" id="phaseDid">
+          <div class="phname">מה עשיתי</div>
+          <div id="chipsDid"></div>
+          <div class="fld" id="phBlockDid" hidden><div class="flbl">סירוב פינוי - השלמת שדות</div><div id="phRowsDid"></div></div>
+        </div>
+        <div id="anamChips" hidden></div>
+        <div class="anote">הדו"ח נבנה בסדר: מה ראיתי, מה שמעתי, מה עשיתי. סוגריים מרובעים הם שדות למילוי, לחיצה על משפט מוסיפה אותו למקום שלו, לחיצה נוספת מסירה. הטיוטה נשמרת במכשיר.</div>
       </div>
     </div>
   </section>
@@ -344,7 +357,7 @@ const rows=[...dlist.children];
   function autoGrow(){ out.style.height='auto'; out.style.height=(out.scrollHeight+2)+'px'; }
   let cur=null, st=null;
   const KEY=t=>'anam-state-'+t.id;
-  const fresh=t=>({sex:t.id==='birth'?'f':null,age:null,open:t.template,notes:'',sel:{},bp:'',pulse:'',glu:'',fill:{},pick:{},code:null});
+  const fresh=t=>({sex:t.id==='birth'?'f':null,age:null,saw:t.saw,open:t.heard,notes:'',sel:{},bp:'',pulse:'',glu:'',fill:{},pick:{},code:null});
   const CODES=A.codes||[]; const typeById=id=>A.types.find(t=>t.id===id);
   const codeKey=c=> c.c!=null ? String(c.c) : 'n:'+c.d;
   const findCode=k=> CODES.find(x=>codeKey(x)===k);
@@ -385,7 +398,7 @@ const rows=[...dlist.children];
     return phrase.replace(/\[([^\]]+)\]/, joinHe(vals));
   }
   const vBp=$('vBp'), vPulse=$('vPulse'), vGlu=$('vGlu');
-  function load(t){ try{ const j=JSON.parse(localStorage.getItem(KEY(t))||'null'); if(j&&typeof j==='object') return Object.assign(fresh(t),j); }catch(e){} return fresh(t); }
+  function load(t){ try{ const j=JSON.parse(localStorage.getItem(KEY(t))||'null'); if(j&&typeof j==='object'){ if(j.saw===undefined){ return fresh(t); } return Object.assign(fresh(t),j); } }catch(e){} return fresh(t); }
   function save(){ if(cur&&st) try{ localStorage.setItem(KEY(cur),JSON.stringify(st)); }catch(e){} }
 
   /* --- Hebrew helpers --- */
@@ -395,6 +408,7 @@ const rows=[...dlist.children];
     txt=txt.replace(/\[גבר\/אישה\]/g, sex==='m'?'גבר':'אישה');
     // conjugate only outside [placeholders], so "[ריאתי/לבבי]" stays a fill-in choice
     return txt.split(/(\[[^\]]*\])/).map((seg,i)=> i%2 ? seg : seg.replace(/([א-ת]+)\/([א-ת]+)/g,(m,a,b)=>{
+      if(a.length<2) return m;            // "ל/ד" and other abbreviations are not conjugations
       if(sex==='m') return a;
       if(b.length>=3) return b;        // long = full alternative word
       return a.replace(/[ךםןףץ]$/,ch=>({'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'}[ch]))+b;   // short = suffix, un-final the last letter
@@ -406,6 +420,7 @@ const rows=[...dlist.children];
     'סיבות אפשריות':'לציין: ', 'אישה בגיל פוריות':'', 'רקע כללי':'' };
   function sentence(g, items){
     if(!items.length) return '';
+    if(g.ph==='did') return items.join(', ');          // actions are joined into one "בוצע:" sentence by the composer
     const pre=PREFIX[g.name]||'';
     return pre ? pre+joinHe(items)+'.' : items.join(', ')+'.';
   }
@@ -426,17 +441,18 @@ const rows=[...dlist.children];
   function gluLabel(v){ return v<70 ? 'נמוך, שים לב, חשד להיפוגליקמיה' : v>224 ? 'גבוה, שים לב, חשד להיפרגליקמיה' : v>140 ? 'מוגבר' : 'תקין'; }
   function withLabel(txt,lab){ return lab ? txt+' ('+lab+')' : txt; }
   function whoStr(){ return (st.sex?(st.sex==='m'?'גבר':'אישה'):'[גבר/אישה]')+(st.sex?(st.sex==='f'?' בת ':' בן '):' ')+(st.age!=null?st.age:'[גיל]'); }
-  function compose(){ const c=composeParts(); return codePrefix()+c.open+(c.gen?' '+c.gen:''); }
-  function composeParts(){
-    if(!cur||!st) return '';
-    let open=st.open||'';
-    const who=whoStr();
-    open=applyPicks(open).replace(/(^|\s)([בלמ])-(?=[א-ת])/g,'$1$2');   // "ב-מרכז החזה" -> "במרכז החזה" (hyphen kept before digits/brackets)
-    open=open.replace(/\[גבר\/אישה\]\s*\[גיל\]/g, who);
-    if(st.age!=null) open=open.replace(/\[גיל\]/g, String(st.age));
-    const parts=[conj(open.trim(),st.sex)];
-    let gluUsed=false;
-    cur.chips.concat([A.shared]).forEach(g=>{
+  function compose(){ const c=composeParts(); return codePrefix()+c.saw+c.mid+c.heard+c.tail; }
+  function groupsOf(ph){ return cur.chips.concat([A.shared, A.sharedDid]).filter(g=>(g.ph||'heard')===ph); }
+  function prep(txt){
+    txt=applyPicks(txt||'').replace(/(^|\s)([בלמ])-(?=[א-ת])/g,'$1$2');   // "ב-מרכז החזה" -> "במרכז החזה"
+    txt=txt.replace(/\[גבר\/אישה\]\s*\[גיל\]/g, whoStr());
+    if(st.age!=null) txt=txt.replace(/\[גיל\]/g, String(st.age));
+    return conj(txt.trim(),st.sex);
+  }
+  let gluUsed=false;
+  function phaseText(ph){
+    const parts=[];
+    groupsOf(ph).forEach(g=>{
       const items=(st.sel[g.name]||[]).map(x=>{
         x=conj(fillPhrase(x),st.sex);
         if(st.glu && /סוכר \[ערך\]/.test(x)){ x=x.replace(/סוכר \[ערך\]( תקין)?/, withLabel('סוכר '+st.glu, gluLabel(+st.glu))); gluUsed=true; }
@@ -444,13 +460,33 @@ const rows=[...dlist.children];
       });
       const sn=sentence(g,items); if(sn) parts.push(sn);
     });
+    return parts;
+  }
+  // order: ראיתי (scene, findings, vitals) -> שמעתי (complaint, history, negatives) -> עשיתי (actions)
+  function composeParts(){
+    if(!cur||!st) return {saw:'',mid:'',heard:'',tail:''};
+    gluUsed=false;
+    const saw=prep(st.saw);
+    const heard=prep(st.open);
+    const sawParts=phaseText('saw');
+    const heardParts=phaseText('heard');
     const vit=[];
     if(st.bp) vit.push(withLabel('ל"ד '+st.bp, bpLabel(st.bp)));
     if(st.pulse) vit.push(withLabel('דופק '+st.pulse, pulseLabel(+st.pulse)));
     if(st.glu&&!gluUsed) vit.push(withLabel('סוכר '+st.glu, gluLabel(+st.glu)));
-    if(vit.length) parts.push('מדדים: '+vit.join(', ')+'.');
-    const opening=parts.shift();
-    return {open:opening, gen:parts.filter(Boolean).join(' ').replace(/\.\./g,'.')};
+    if(vit.length) sawParts.push('מדדים: '+vit.join(', ')+'.');
+    const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
+    const didParts=phaseText('did').map(x=>x.split(', ').filter(i=>i!==A.refusal.chip).join(', ')).filter(Boolean);
+    let did=didParts.length ? 'בוצע: '+didParts.join(', ')+'.' : '';
+    if(refusalOn){
+      const last=vit.length ? 'מדדים אחרונים: '+vit.join(', ')+'.' : '[מדדים אחרונים].';
+      did=(did?did+' ':'')+prep(A.refusal.text)+' '+last;
+    }
+    const lead=conj(cur.lead||'',st.sex);
+    const mid=(sawParts.length?' '+sawParts.join(' '):'')+(heard?' '+lead:'');
+    const tail=(heardParts.length?' '+heardParts.join(' '):'')+(did?' '+did:'');
+    const clean=x=>x.replace(/\.\./g,'.');
+    return {saw:clean(saw), mid:clean(mid), heard:clean(heard), tail:clean(tail)};
   }
   function render(){
     if(document.activeElement!==out) out.value=compose();
@@ -459,19 +495,23 @@ const rows=[...dlist.children];
     ageIn.value=st.age!=null?st.age:'';
     if(document.activeElement!==vBp) vBp.value=st.bp; if(document.activeElement!==vPulse) vPulse.value=st.pulse; if(document.activeElement!==vGlu) vGlu.value=st.glu;
     ageChips.querySelectorAll('.chip').forEach(b=>b.classList.toggle('used', st.age!=null && Number(b.dataset.a)===st.age));
-    chipsEl.querySelectorAll('.chip:not(.sub)').forEach(b=>{ b.textContent=conj(b.dataset.s,st.sex); b.classList.toggle('used',(st.sel[b.dataset.g]||[]).includes(b.dataset.s)); });
-    // placeholders still open in the opening text (sex/age have their own controls)
-    const phRows=$('phRows'); phRows.innerHTML='';
+    det.querySelectorAll('.phase .chip:not(.sub)').forEach(b=>{ b.textContent=conj(b.dataset.s,st.sex); b.classList.toggle('used',(st.sel[b.dataset.g]||[]).includes(b.dataset.s)); });
+    // placeholders still open in the scene / complaint text (sex/age have their own controls)
     const seen=new Set();
-    (st.open.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
-      if(name==='גבר/אישה'||name==='גיל'||seen.has(name)) return; seen.add(name);
-      const chosen=st.pick[name]||[];
-      const toggle=v=>{ const arr=st.pick[name]||(st.pick[name]=[]); const i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); render(); };
-      phRows.appendChild(optionRow(name, chosen, toggle, toggle, '['+name+']'));
+    const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
+    [['saw','phRowsSaw','phBlockSaw'],['open','phRowsHeard','phBlockHeard'],['__ref','phRowsDid','phBlockDid']].forEach(([field,rowsId,blockId])=>{
+      const rows=$(rowsId); rows.innerHTML='';
+      const src=field==='__ref' ? (refusalOn?A.refusal.text:'') : (st[field]||'');
+      (src.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
+        if(name==='גבר/אישה'||name==='גיל'||seen.has(name)) return; seen.add(name);
+        const chosen=st.pick[name]||[];
+        const toggle=v=>{ const arr=st.pick[name]||(st.pick[name]=[]); const i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); render(); };
+        rows.appendChild(optionRow(name, chosen, toggle, toggle, '['+name+']'));
+      });
+      $(blockId).hidden=!rows.children.length;
     });
-    $('phBlock').hidden=!phRows.children.length;
     // placeholders inside selected phrases
-    chipsEl.querySelectorAll('.subwrap').forEach(w=>{
+    det.querySelectorAll('.phase .subwrap').forEach(w=>{
       w.innerHTML='';
       (st.sel[w.dataset.g]||[]).forEach(phrase=>{
         const name=placeholderOf(phrase); if(!name) return;
@@ -546,18 +586,23 @@ const rows=[...dlist.children];
   vPulse.addEventListener('input',()=>{ st.pulse=vPulse.value.trim(); render(); });
   vGlu.addEventListener('input',()=>{ st.glu=vGlu.value.trim(); render(); });
   // editing the report: if the generated tail is intact, the edit is in the opening; otherwise the whole text becomes the opening
+  // editing the report: locate the generated connectors; edits inside the scene or complaint text are kept,
+  // an edit inside generated text turns the whole report into free text (chips reset)
   out.addEventListener('input',()=>{
     let v=out.value; const c=composeParts(); const pre=codePrefix();
     if(pre && v.startsWith(pre)) v=v.slice(pre.length); else if(pre){ st.code=null; }
-    let open;
-    if(c.gen && v.trimEnd().endsWith(c.gen)) open=v.trimEnd().slice(0,-c.gen.length).trimEnd();
-    else if(!c.gen) open=v;
-    else { open=v; st.sel={}; st.fill={}; st.bp=''; st.pulse=''; st.glu=''; }
-    // keep sex/age live: put the placeholder back where the generated "גבר בן 55" sits
-    st.open=unapplyPicks(open.replace(whoStr(),'[גבר/אישה] [גיל]'));
-    // a placeholder the user deleted by hand no longer takes picks
-    Object.keys(st.pick).forEach(n=>{ if(!st.open.includes('['+n+']')) delete st.pick[n]; });
-    // keep the editable placeholders readable: don't re-conjugate text the user typed
+    const back=x=>unapplyPicks(x.replace(whoStr(),'[גבר/אישה] [גיל]'));
+    const i=c.mid ? v.indexOf(c.mid) : -1;
+    const tailOk=!c.tail || v.trimEnd().endsWith(c.tail);
+    if(c.mid && i>=0 && tailOk){
+      const sawTxt=v.slice(0,i); let rest=v.slice(i+c.mid.length);
+      if(c.tail) rest=rest.trimEnd().slice(0,-c.tail.length);
+      st.saw=back(sawTxt.trim()); st.open=back(rest.trim());
+    } else if(!c.mid && tailOk){
+      let rest=v; if(c.tail) rest=rest.trimEnd().slice(0,-c.tail.length);
+      st.saw=back(rest.trim()); st.open='';
+    } else { st.saw=back(v); st.open=''; st.sel={}; st.fill={}; st.bp=''; st.pulse=''; st.glu=''; }
+    Object.keys(st.pick).forEach(n=>{ if(!(st.saw+' '+st.open+' '+A.refusal.text).includes('['+n+']')) delete st.pick[n]; });
     render();
   });
   out.addEventListener('blur',()=>render());
@@ -572,8 +617,9 @@ const rows=[...dlist.children];
     list.hidden=true; det.hidden=false;
     const cc=st.code?findCode(st.code):null;
     $('anamTitle').textContent=cc?(cc.c!=null?('קוד '+cc.c+' · '+cc.d):cc.d):t.title; $('anamSub').textContent=cc?('תבנית: '+t.title):'בחר מין, גיל ומשפטים';
-    chipsEl.innerHTML='';
-    t.chips.concat([A.shared]).forEach(g=>{
+    const holders={saw:$('chipsSaw'),heard:$('chipsHeard'),did:$('chipsDid')};
+    Object.values(holders).forEach(h=>h.innerHTML='');
+    t.chips.concat([A.shared, A.sharedDid]).forEach(g=>{
       const w=document.createElement('div'); w.className='fld cgrp';
       w.innerHTML=`<div class="flbl">${g.name}</div>`;
       const c=document.createElement('div'); c.className='chips';
@@ -582,7 +628,8 @@ const rows=[...dlist.children];
         b.onclick=()=>{ const arr=st.sel[g.name]||(st.sel[g.name]=[]); const i=arr.indexOf(s); i>=0?arr.splice(i,1):arr.push(s); render(); };
         c.appendChild(b);
       });
-      w.appendChild(c); const sw=document.createElement('div'); sw.className='subwrap'; sw.dataset.g=g.name; w.appendChild(sw); chipsEl.appendChild(w);
+      w.appendChild(c); const sw=document.createElement('div'); sw.className='subwrap'; sw.dataset.g=g.name; w.appendChild(sw);
+      (holders[g.ph||'heard']||holders.heard).appendChild(w);
     });
     render();
     anam.hidden=false; anam.querySelector('.abody').scrollTop=0; requestAnimationFrame(autoGrow);
