@@ -1,5 +1,5 @@
 // כרטיס כיס לחובש — offline service worker
-const CACHE = 'kartis-kis-lahovesh-v3';
+const CACHE = 'kartis-kis-lahovesh-v4';
 const ASSETS = [
   '.', 'index.html', 'anamnesis.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'icons/favicon-32.png', 'icons/logo.png'

@@ -295,7 +295,6 @@
         <div class="phase" id="phaseDid">
           <div class="phname">מה עשיתי</div>
           <div id="chipsDid"></div>
-          <div class="fld" id="phBlockDid" hidden><div class="flbl">סירוב פינוי - השלמת שדות</div><div id="phRowsDid"></div></div>
         </div>
         <div id="anamChips" hidden></div>
         <div class="anote">הדו"ח נבנה בסדר: מה ראיתי, מה שמעתי, מה עשיתי. סוגריים מרובעים הם שדות למילוי, לחיצה על משפט מוסיפה אותו למקום שלו, לחיצה נוספת מסירה. הטיוטה נשמרת במכשיר.</div>
@@ -422,7 +421,11 @@ const rows=[...dlist.children];
     if(!items.length) return '';
     if(g.ph==='did') return items.join(', ');          // actions are joined into one "בוצע:" sentence by the composer
     const pre=PREFIX[g.name]||'';
-    return pre ? pre+joinHe(items)+'.' : items.join(', ')+'.';
+    const neg=items.filter(x=>/^(ללא|לא |שולל|אין)/.test(x)), pos=items.filter(x=>!neg.includes(x));
+    const out=[];
+    if(pos.length) out.push(pre ? pre+joinHe(pos)+'.' : pos.join(', ')+'.');
+    if(neg.length) out.push(neg.join(', ')+'.');
+    return out.join(' ');
   }
   /* --- normal ranges by age (sex has no bearing on the standard field thresholds) --- */
   function ageY(){ return st&&st.age!=null ? st.age : 30; }
@@ -470,18 +473,16 @@ const rows=[...dlist.children];
     const heard=prep(st.open);
     const sawParts=phaseText('saw');
     const heardParts=phaseText('heard');
-    const vit=[];
-    if(st.bp) vit.push(withLabel('ל"ד '+st.bp, bpLabel(st.bp)));
-    if(st.pulse) vit.push(withLabel('דופק '+st.pulse, pulseLabel(+st.pulse)));
-    if(st.glu&&!gluUsed) vit.push(withLabel('סוכר '+st.glu, gluLabel(+st.glu)));
-    if(vit.length) sawParts.push('מדדים: '+vit.join(', ')+'.');
+    // the numbers go on the form itself; the report says "מדדים להלן" and flags only what is abnormal
+    const flags=[];
+    const bl=st.bp?bpLabel(st.bp):null; if(bl&&bl!=='תקין') flags.push('ל"ד '+bl);
+    const pl=st.pulse?pulseLabel(+st.pulse):null; if(pl&&pl!=='תקין') flags.push('דופק '+pl);
+    const gl=(st.glu&&!gluUsed)?gluLabel(+st.glu):null; if(gl&&gl!=='תקין') flags.push('סוכר '+gl);
+    sawParts.push('מדדים להלן'+(flags.length?' ('+flags.join(', ')+')':'')+'.');
     const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
     const didParts=phaseText('did').map(x=>x.split(', ').filter(i=>i!==A.refusal.chip).join(', ')).filter(Boolean);
     let did=didParts.length ? 'בוצע: '+didParts.join(', ')+'.' : '';
-    if(refusalOn){
-      const last=vit.length ? 'מדדים אחרונים: '+vit.join(', ')+'.' : '[מדדים אחרונים].';
-      did=(did?did+' ':'')+prep(A.refusal.text)+' '+last;
-    }
+    if(refusalOn) did=(did?did+' ':'')+prep(A.refusal.text);
     const lead=conj(cur.lead||'',st.sex);
     const mid=(sawParts.length?' '+sawParts.join(' '):'')+(heard?' '+lead:'');
     const tail=(heardParts.length?' '+heardParts.join(' '):'')+(did?' '+did:'');
@@ -499,9 +500,9 @@ const rows=[...dlist.children];
     // placeholders still open in the scene / complaint text (sex/age have their own controls)
     const seen=new Set();
     const refusalOn=groupsOf('did').some(g=>(st.sel[g.name]||[]).includes(A.refusal.chip));
-    [['saw','phRowsSaw','phBlockSaw'],['open','phRowsHeard','phBlockHeard'],['__ref','phRowsDid','phBlockDid']].forEach(([field,rowsId,blockId])=>{
+    [['saw','phRowsSaw','phBlockSaw'],['open','phRowsHeard','phBlockHeard']].forEach(([field,rowsId,blockId])=>{
       const rows=$(rowsId); rows.innerHTML='';
-      const src=field==='__ref' ? (refusalOn?A.refusal.text:'') : (st[field]||'');
+      const src=st[field]||'';
       (src.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
         if(name==='גבר/אישה'||name==='גיל'||seen.has(name)) return; seen.add(name);
         const chosen=st.pick[name]||[];
@@ -510,10 +511,21 @@ const rows=[...dlist.children];
       });
       $(blockId).hidden=!rows.children.length;
     });
-    // placeholders inside selected phrases
+    // placeholders inside selected phrases; the refusal chip expands into its own fill-in rows right there
     det.querySelectorAll('.phase .subwrap').forEach(w=>{
       w.innerHTML='';
       (st.sel[w.dataset.g]||[]).forEach(phrase=>{
+        if(phrase===A.refusal.chip){
+          const head=document.createElement('div'); head.className='subname'; head.style.marginTop='4px'; head.textContent='סירוב פינוי - השלמת פרטים (בחירה או טקסט חופשי)'; w.appendChild(head);
+          const seen2=new Set();
+          (A.refusal.text.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)).forEach(name=>{
+            if(seen2.has(name)) return; seen2.add(name);
+            const chosen=st.pick[name]||[];
+            const toggle=v=>{ const arr=st.pick[name]||(st.pick[name]=[]); const i=arr.indexOf(v); i>=0?arr.splice(i,1):arr.push(v); render(); };
+            w.appendChild(optionRow(name, chosen, toggle, toggle, '['+name+']'));
+          });
+          return;
+        }
         const name=placeholderOf(phrase); if(!name) return;
         const chosen=st.fill[phrase]||[];
         const toggle=o=>{ const arr=st.fill[phrase]||(st.fill[phrase]=[]); const i=arr.indexOf(o); i>=0?arr.splice(i,1):arr.push(o); render(); };
